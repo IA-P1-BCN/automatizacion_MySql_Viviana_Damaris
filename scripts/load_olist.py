@@ -1,14 +1,19 @@
 import os
 import pandas as pd
 from dotenv import load_dotenv          # lee las variables del archivo .env
-from sqlalchemy import create_engine    # crea la conexión con MySQL
+from sqlalchemy import create_engine, text   # conexión con MySQL y consultas en SQL
+from sqlalchemy.engine import URL       # arma la URL escapando caracteres raros
 
 load_dotenv()  # carga DB_HOST, DB_USER... desde el .env
 
 # Monta la dirección de la base de datos con los datos del .env
-url = (
-    f"mysql+pymysql://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}"
-    f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
+url = URL.create(
+    "mysql+pymysql",
+    username=os.getenv("DB_USER"),
+    password=os.getenv("DB_PASSWORD"),
+    host=os.getenv("DB_HOST"),
+    port=int(os.getenv("DB_PORT", 3306)),
+    database=os.getenv("DB_NAME"),
 )
 engine = create_engine(url)
 
@@ -33,3 +38,7 @@ for archivo, tabla in tablas.items():
     # Crea (o reemplaza) la tabla y mete las filas de 10.000 en 10.000
     df.to_sql(tabla, engine, if_exists="replace", index=False, chunksize=10000)
     print(f"✅ {tabla}: {len(df)} filas")
+
+with engine.connect() as conn:
+    n = conn.execute(text("SELECT COUNT(*) FROM orders")).scalar()
+print(f"orders en MySQL: {n:,} (esperado: 99,441)")
