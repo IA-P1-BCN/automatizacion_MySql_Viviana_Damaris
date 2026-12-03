@@ -1,5 +1,5 @@
---Grano: un vendedor por año. Clave: seller_id + año
---Excluye pedidos canceled y unavailable
+-- Grain: one row per seller per year. Key: seller_id + anio
+-- Excludes canceled and unavailable orders
 SELECT
     oi.seller_id,
     YEAR(o.order_purchase_timestamp) AS anio,
