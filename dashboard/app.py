@@ -58,6 +58,15 @@ def load_all() -> dict[str, pd.DataFrame]:
 EXCLUDED_STATUSES = ("canceled", "unavailable")
 
 
+def format_brl(value: float) -> str:
+    """Short currency format so the value fits in a metric: R$ 15.74M, R$ 51.8K, R$ 160.26."""
+    if value >= 1_000_000:
+        return f"R$ {value / 1_000_000:.2f}M"
+    if value >= 1_000:
+        return f"R$ {value / 1_000:.1f}K"
+    return f"R$ {value:,.2f}"
+
+
 def compute_kpis(orders: pd.DataFrame) -> dict:
     """Compute the 4 README KPIs from entregas_retrasos (one row per order).
 
@@ -121,16 +130,6 @@ data = load_all()
 # Shows when the ETL last ran: proves the dashboard picks up new data
 last_run = datetime.fromtimestamp((OUTPUT_DIR / "entregas_retrasos.csv").stat().st_mtime)
 st.caption(f"Data from the last ETL run: {last_run:%d/%m/%Y %H:%M}")
-
-
-def format_brl(value: float) -> str:
-    """Short currency format so the value fits in a metric: R$ 15.74M, R$ 51.8K, R$ 160.26."""
-    if value >= 1_000_000:
-        return f"R$ {value / 1_000_000:.2f}M"
-    if value >= 1_000:
-        return f"R$ {value / 1_000:.1f}K"
-    return f"R$ {value:,.2f}"
-
 
 st.subheader("Key metrics")
 show_kpis(compute_kpis(data["entregas_retrasos"]))
