@@ -42,4 +42,75 @@ En cada ejecución, el ETL comprueba:
 
 ## ⚙️ Instalación y uso
 
-_Pendiente: se completará cuando esté el ETL._
+## 🔄 Cómo funciona la automatización
+
+```
+MySQL (base olist) → queries/*.sql → src/olist_ETL.py → output/*.csv → dashboard/app.py
+```
+
+1. `main.py` llama a `export_all()` (`src/olist_ETL.py`).
+2. Se conecta a MySQL con los datos del `.env` (`src/config.py`).
+3. Ejecuta cada consulta de `queries/` y guarda el resultado en `output/<nombre>.csv`.
+4. Valida el grano y la facturación (`src/validations.py`). Si algo no cuadra, se para con un error.
+5. El dashboard lee los CSV de `output/`.
+
+Cuando cambian los datos en MySQL, basta con volver a ejecutar `python main.py`: los CSV se sobrescriben y el dashboard muestra los datos nuevos.
+
+## ⚙️ Instalación
+
+**Requisitos:** Python 3.14 y MySQL 8 o superior.
+
+1. **Clona el repo y crea el entorno virtual**
+
+   ```bash
+   git clone https://github.com/IA-P1-BCN/automatizacion_MySql_Viviana_Damaris.git
+   cd automatizacion_MySql_Viviana_Damaris
+   python -m venv .venv
+   source .venv/bin/activate        # en fish: source .venv/bin/activate.fish
+   pip install -r requirements.txt
+   ```
+
+2. **Configura el `.env`**
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Edita `.env` con tus datos de MySQL (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`). El `.env` no se sube a Git.
+
+3. **Descarga el dataset**
+
+   Descarga [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (necesitas una cuenta gratuita de Kaggle) y descomprime los 9 CSV en `kaggle/`.
+
+4. **Crea la base de datos en MySQL**
+
+   ```sql
+   CREATE DATABASE olist CHARACTER SET utf8mb4;
+   ```
+
+5. **Carga los CSV en MySQL** (desde la raíz del repo)
+
+   ```bash
+   python scripts/load_olist.py
+   ```
+
+   Crea las 9 tablas y al final comprueba que `orders` tiene 99.441 filas. Tarda un poco por `geolocation` (1 millón de filas).
+
+## ▶️ Uso
+
+```bash
+python main.py                    # genera los CSV en output/
+streamlit run dashboard/app.py    # abre el dashboard (pendiente)
+```
+
+Si todo va bien, verás las filas de cada dataset, `Validation OK: grain and revenue checks passed` y `Done. CSV files saved in output/`.
+
+Si algo falla, el script termina con código 1 y un mensaje `ERROR:` que indica qué revisar:
+
+| Mensaje | Qué revisar |
+| :--- | :--- |
+| `Missing variables in .env` | Que el `.env` exista y tenga todas las variables |
+| `Cannot connect to MySQL` | Que MySQL esté arrancado y que host, puerto, usuario y contraseña sean correctos |
+| `Query file not found` | Que estén los 4 `.sql` en `queries/` |
+| `SQL error` | Que la base tenga las tablas cargadas (paso 5) |
+| `Data check failed` | La validación del grano o de la facturación: no uses los CSV de `output/` |
