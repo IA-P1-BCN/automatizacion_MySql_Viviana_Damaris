@@ -4,6 +4,7 @@ import pandas as pd
 from sqlalchemy import text
 
 from src.config import get_engine
+from src.validations import validate_all
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 QUERIES_DIR = BASE_DIR / "queries"
@@ -34,4 +35,5 @@ def export_all() -> dict[str, pd.DataFrame]:
     for name in DATASETS:
         results[name] = export_query(name, engine)
         print(f"{name}: {len(results[name])} rows")
+    validate_all(results, engine)
     return results
