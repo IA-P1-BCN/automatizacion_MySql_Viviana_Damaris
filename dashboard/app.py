@@ -85,23 +85,28 @@ def show_kpis(kpis: dict) -> None:
     col1, col2, col3, col4 = st.columns(4)
     col1.metric(
         "Revenue",
-        f"R$ {kpis['revenue']:,.0f}",
-        help="Sum of payment_value (what the customer pays, shipping included).",
+        format_brl(kpis["revenue"]),
+        help=("Sum of payment_value (what the customer pays, shipping included). "
+              f"Exact: R$ {kpis['revenue']:,.2f}"),
+        border=True,
     )
     col2.metric(
         "Orders",
         f"{kpis['num_orders']:,}",
         help="Number of orders.",
+        border=True,
     )
     col3.metric(
         "Average ticket",
         "–" if kpis["avg_ticket"] is None else f"R$ {kpis['avg_ticket']:,.2f}",
         help="Revenue / number of orders.",
+        border=True,
     )
     col4.metric(
         "Late deliveries",
         "–" if kpis["late_rate"] is None else f"{kpis['late_rate']:.2%}",
         help="Orders delivered after the estimated date / delivered orders.",
+        border=True,
     )
 
 
@@ -116,6 +121,15 @@ data = load_all()
 # Shows when the ETL last ran: proves the dashboard picks up new data
 last_run = datetime.fromtimestamp((OUTPUT_DIR / "entregas_retrasos.csv").stat().st_mtime)
 st.caption(f"Data from the last ETL run: {last_run:%d/%m/%Y %H:%M}")
+
+
+def format_brl(value: float) -> str:
+    """Short currency format so the value fits in a metric: R$ 15.74M, R$ 51.8K, R$ 160.26."""
+    if value >= 1_000_000:
+        return f"R$ {value / 1_000_000:.2f}M"
+    if value >= 1_000:
+        return f"R$ {value / 1_000:.1f}K"
+    return f"R$ {value:,.2f}"
 
 
 st.subheader("Key metrics")
