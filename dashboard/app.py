@@ -54,6 +54,57 @@ def load_all() -> dict[str, pd.DataFrame]:
     }
 
 
+# Orders that do not count in the KPIs (README -> KPIs)
+EXCLUDED_STATUSES = ("canceled", "unavailable")
+
+
+def compute_kpis(orders: pd.DataFrame) -> dict:
+    """Compute the 4 README KPIs from entregas_retrasos (one row per order).
+
+    Excludes canceled and unavailable orders here, so callers can't forget it.
+    Returns None for ratios that can't be computed (e.g. a filter with no orders).
+    """
+    valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
+
+    revenue = valid["payment_value"].sum()
+    num_orders = len(valid)  # grain is validated: one row per order_id
+    # con_retraso is <NA> for orders not delivered, and .mean() skips them,
+    # so the denominator is delivered orders, as defined in the README
+    late_rate = valid["con_retraso"].mean()
+
+    return {
+        "revenue": revenue,
+        "num_orders": num_orders,
+        "avg_ticket": revenue / num_orders if num_orders else None,
+        "late_rate": None if pd.isna(late_rate) else late_rate,
+    }
+
+
+def show_kpis(kpis: dict) -> None:
+    """Show the KPIs in a row of 4 st.metric."""
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric(
+        "Revenue",
+        f"R$ {kpis['revenue']:,.0f}",
+        help="Sum of payment_value (what the customer pays, shipping included).",
+    )
+    col2.metric(
+        "Orders",
+        f"{kpis['num_orders']:,}",
+        help="Number of orders.",
+    )
+    col3.metric(
+        "Average ticket",
+        "–" if kpis["avg_ticket"] is None else f"R$ {kpis['avg_ticket']:,.2f}",
+        help="Revenue / number of orders.",
+    )
+    col4.metric(
+        "Late deliveries",
+        "–" if kpis["late_rate"] is None else f"{kpis['late_rate']:.2%}",
+        help="Orders delivered after the estimated date / delivered orders.",
+    )
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -65,3 +116,8 @@ data = load_all()
 # Shows when the ETL last ran: proves the dashboard picks up new data
 last_run = datetime.fromtimestamp((OUTPUT_DIR / "entregas_retrasos.csv").stat().st_mtime)
 st.caption(f"Data from the last ETL run: {last_run:%d/%m/%Y %H:%M}")
+
+
+st.subheader("Key metrics")
+show_kpis(compute_kpis(data["entregas_retrasos"]))
+st.caption("KPIs exclude canceled and unavailable orders.")
