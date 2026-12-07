@@ -5,10 +5,15 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 import json
 import subprocess
 import sys
+
+# One colour for every Plotly Express chart (same teal as the theme in .streamlit/config.toml)
+ACCENT = "#0F766E"
+px.defaults.color_discrete_sequence = [ACCENT]
 
 # Paths relative to this file, not to the folder streamlit is launched from.
 # We don't import them from src/: streamlit only adds dashboard/ to sys.path,
@@ -58,6 +63,7 @@ def load_all() -> dict[str, pd.DataFrame]:
         for name in DATASETS
     }
 
+
 def show_etl_button() -> None:
     """Sidebar button that re-runs the ETL (main.py) so the dashboard shows fresh data."""
     st.sidebar.header("Data")
@@ -86,6 +92,7 @@ def show_etl_button() -> None:
     else:
         # main.py prints its errors to stderr, starting with "ERROR:"
         st.sidebar.error(result.stderr or "The ETL failed without an error message.")
+
 
 def show_sidebar(orders: pd.DataFrame) -> tuple[list, list]:
     """Show the year and state filters in the sidebar. Return what the user selected."""
@@ -228,7 +235,7 @@ def show_customer_chart(customers: pd.DataFrame) -> None:
         .reset_index(name="customers")
     )
 
-    # % of costumers in each group, shown on top of the bars
+    # % of customers in each group, shown on top of the bars
     counts["share"] = counts["customers"] / counts["customers"].sum()
 
     fig = px.bar(
@@ -249,6 +256,10 @@ def show_geography_chart(orders: pd.DataFrame) -> None:
     # Same rule as the KPIs: canceled and unavailable orders don't count
     valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
 
+    # Reserve the chart's spot first, so it is drawn ABOVE the radio
+    # (Streamlit draws elements in the order they are called)
+    chart_slot = st.empty()
+
     # Let the user choose the level of detail
     level = st.radio("Group revenue by", ["States", "Cities"], horizontal=True)
 
@@ -256,7 +267,7 @@ def show_geography_chart(orders: pd.DataFrame) -> None:
         revenue = valid.groupby("customer_state", as_index=False)["payment_value"].sum()
         revenue["place"] = revenue["customer_state"]
     else:
-        # Group by city AND state, some city names exist in more that one state
+        # Group by city AND state, some city names exist in more than one state
         revenue = valid.groupby(["customer_city", "customer_state"], as_index=False)["payment_value"].sum()
         revenue["place"] = revenue["customer_city"].str.title() + " (" + revenue["customer_state"] + ")"
 
@@ -279,7 +290,7 @@ def show_geography_chart(orders: pd.DataFrame) -> None:
     )
     fig.update_traces(textposition="outside", cliponaxis=False)
     fig.update_yaxes(autorange="reversed")
-    st.plotly_chart(fig)
+    chart_slot.plotly_chart(fig)  # fill the reserved spot
 
 
 def show_time_chart(orders: pd.DataFrame) -> None:
@@ -287,10 +298,10 @@ def show_time_chart(orders: pd.DataFrame) -> None:
     # Same rule as the KPIs: canceled and unavailable orders don't count
     valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)].copy()
 
-    # Purchase month: 2017-03-14 -> 2017-03-01 (x- axis)
+    # Purchase month: 2017-03-14 -> 2017-03-01 (x-axis)
     valid["month"] = valid["order_purchase_timestamp"].dt.to_period("M").dt.to_timestamp()
 
-    #Days from purchase to delivery (NaN if the order was not delivered)
+    # Days from purchase to delivery (NaN if the order was not delivered)
     valid["delivery_days"] = (valid["order_delivered_customer_date"] - valid["order_purchase_timestamp"]).dt.days
 
     # One row per month with the 3 metrics
@@ -306,6 +317,9 @@ def show_time_chart(orders: pd.DataFrame) -> None:
         "Revenue (R$)": "revenue",
         "Average delivery time (days)": "delivery_days",
     }
+    # Reserve the chart's spot first, so it is drawn ABOVE the radio
+    # (Streamlit draws elements in the order they are called)
+    chart_slot = st.empty()
     choice = st.radio("Metric", list(metrics), horizontal=True)
     column = metrics[choice]
 
@@ -317,12 +331,19 @@ def show_time_chart(orders: pd.DataFrame) -> None:
         labels={"month": "", column: choice},
         title=f"{choice} per month",
     )
-    st.plotly_chart(fig)
+    chart_slot.plotly_chart(fig)  # fill the reserved spot
+    st.caption("The first months (2016) and the last one have very few orders: "
+               "the dataset starts and ends there, it's not a real drop.")
+
 
 def show_sellers_categories_chart(sellers: pd.DataFrame, categories: pd.DataFrame) -> None:
     """Horizontal bar chart: top 10 sellers or product categories by sales
     (vendedores / catalogo_productos)."""
     # Both CSVs already exclude canceled and unavailable orders (see the SQL queries)
+
+    # Reserve the chart's spot first, so it is drawn ABOVE the radio
+    # (Streamlit draws elements in the order they are called)
+    chart_slot = st.empty()
     view = st.radio("Show", ["Sellers", "Categories"], horizontal=True)
 
     if view == "Sellers":
@@ -356,7 +377,7 @@ def show_sellers_categories_chart(sellers: pd.DataFrame, categories: pd.DataFram
     )
     fig.update_traces(textposition="outside", cliponaxis=False)
     fig.update_yaxes(autorange="reversed")
-    st.plotly_chart(fig)
+    chart_slot.plotly_chart(fig)  # fill the reserved spot
     st.caption("Sales = product prices only, without shipping, "
                "so they are lower than the Revenue KPI.")
 
@@ -369,7 +390,7 @@ def load_geojson() -> dict:
 
 
 def show_revenue_map(orders: pd.DataFrame) -> None:
-    """Choropleth map of revenue by state (entregas_retrasos)."""
+    """Choropleth map of revenue by state. States without orders after the filters are shown in grey."""
     # Same rule as the KPIs: canceled and unavailable orders don't count
     valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
 
@@ -382,14 +403,33 @@ def show_revenue_map(orders: pd.DataFrame) -> None:
         locations="customer_state",
         featureidkey="properties.sigla",
         color="payment_value",
-        color_continuous_scale="Greens",
+        color_continuous_scale="Teal",
         hover_name="state_name",
         hover_data={"customer_state": False, "payment_value": ":,.2f"},
         labels={"customer_state": "State", "payment_value": "Revenue (R$)"},
         title="Revenue by state",
     )
+
+    # Grey base layer with ALL the states, so the ones without orders
+    # (because of the filters) still show up instead of disappearing
+    all_states = list(STATE_NAMES)
+    grey_layer = go.Choropleth(
+        geojson=load_geojson(),
+        locations=all_states,
+        featureidkey="properties.sigla",
+        z=[0] * len(all_states),                       # same value for all: we only want the colour
+        colorscale=[[0, "#E5E7EB"], [1, "#E5E7EB"]],   # one flat light grey
+        showscale=False,                               # don't add a second colour bar
+        text=[STATE_NAMES[code] for code in all_states],
+        hovertemplate="%{text}<br>No orders with these filters<extra></extra>",
+    )
+    fig.add_trace(grey_layer)
+
+    # add_trace puts the new layer on top: move it to the bottom
+    # so the coloured states are drawn over the grey ones
+    fig.data = fig.data[-1:] + fig.data[:-1]
     fig.update_geos(fitbounds="locations", visible=False)
-    fig.update_layout(height=600, margin={"l": 0, "r": 0, "t": 40, "b": 0})
+    fig.update_layout(height=450, margin={"l": 0, "r": 0, "t": 40, "b": 0})
     st.plotly_chart(fig)
 
 
@@ -418,7 +458,7 @@ def show_state_summary(orders: pd.DataFrame) -> None:
     """Sortable table + CSV download of the state summary."""
     summary = build_state_summary(orders)
 
-        # Top revenue = full bar; the others are proportional to it
+    # Top revenue = full bar; the others are proportional to it
     max_revenue = float(summary["revenue"].max())
 
     # st.dataframe is sortable out of the box: click a column header
@@ -479,21 +519,29 @@ st.subheader("Key metrics")
 show_kpis(compute_kpis(filtered["entregas_retrasos"]))
 st.caption("KPIs exclude canceled and unavailable orders.")
 
+# Each tab gets its own content; KPIs stay visible above them
+tab_overview, tab_geo, tab_sellers, tab_table = st.tabs(
+    ["📈 Overview", "🗺️ Geography", "🏪 Sellers & categories", "📋 Summary by state"]
+)
 
-st.subheader("Customers")
-show_customer_chart(filtered["clientes_actividad"])
+with tab_overview:
+    # Two charts side by side instead of one under the other
+    left, right = st.columns(2)
+    with left:
+        show_customer_chart(filtered["clientes_actividad"])
+    with right:
+        show_time_chart(filtered["entregas_retrasos"])
 
-st.subheader("Geography")
-show_geography_chart(filtered["entregas_retrasos"])
+with tab_geo:
+    # Same rule as Overview: two charts in a tab -> side by side
+    left, right = st.columns(2)
+    with left:
+        show_geography_chart(filtered["entregas_retrasos"])
+    with right:
+        show_revenue_map(filtered["entregas_retrasos"])
 
-st.subheader("Trends over time")
-show_time_chart(filtered["entregas_retrasos"])
+with tab_sellers:
+    show_sellers_categories_chart(filtered["vendedores"], filtered["catalogo_productos"])
 
-st.subheader("Revenue map")
-show_revenue_map(data["entregas_retrasos"])
-
-st.subheader("Sellers and categories")
-show_sellers_categories_chart(filtered["vendedores"], filtered["catalogo_productos"])
-
-st.subheader("Summary by state")
-show_state_summary(filtered["entregas_retrasos"])
+with tab_table:
+    show_state_summary(filtered["entregas_retrasos"])
