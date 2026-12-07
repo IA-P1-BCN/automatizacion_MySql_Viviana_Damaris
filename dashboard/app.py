@@ -7,6 +7,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import json
+import subprocess
+import sys
 
 # Paths relative to this file, not to the folder streamlit is launched from.
 # We don't import them from src/: streamlit only adds dashboard/ to sys.path,
@@ -55,6 +57,35 @@ def load_all() -> dict[str, pd.DataFrame]:
         name: load_csv(name, (OUTPUT_DIR / f"{name}.csv").stat().st_mtime)
         for name in DATASETS
     }
+
+def show_etl_button() -> None:
+    """Sidebar button that re-runs the ETL (main.py) so the dashboard shows fresh data."""
+    st.sidebar.header("Data")
+    clicked = st.sidebar.button(
+        "🔄 Re-run ETL",
+        help="Runs python main.py: reads MySQL and rewrites the CSV files in output/.",
+    )
+    if not clicked:
+        return  # nothing to do on normal reruns (filters, radios...)
+
+    with st.sidebar:
+        with st.spinner("Running ETL..."):
+            # Run main.py in a separate process instead of importing src/:
+            # the dashboard keeps working without MySQL or .env, main.py handles that.
+            # sys.executable = the same Python running streamlit (your venv).
+            result = subprocess.run(
+                [sys.executable, str(BASE_DIR / "main.py")],
+                cwd=BASE_DIR,         # run from the project root, like in the README
+                capture_output=True,  # keep stdout/stderr to show them here
+                text=True,            # get str instead of bytes
+            )
+
+    # main.py returns 0 if everything went well, 1 if something failed
+    if result.returncode == 0:
+        st.sidebar.success("ETL finished. Data updated.")
+    else:
+        # main.py prints its errors to stderr, starting with "ERROR:"
+        st.sidebar.error(result.stderr or "The ETL failed without an error message.")
 
 def show_sidebar(orders: pd.DataFrame) -> tuple[list, list]:
     """Show the year and state filters in the sidebar. Return what the user selected."""
@@ -367,6 +398,8 @@ def show_revenue_map(orders: pd.DataFrame) -> None:
 # Must be the first st. call in the script
 st.set_page_config(page_title="Olist dashboard", page_icon="📦", layout="wide")
 st.title("📦 Olist dashboard")
+
+show_etl_button()
 
 data = load_all()
 
