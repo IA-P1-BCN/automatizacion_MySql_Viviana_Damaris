@@ -100,8 +100,10 @@ Cuando cambian los datos en MySQL, basta con volver a ejecutar `python main.py`:
 
 ```bash
 python main.py                    # genera los CSV en output/
-streamlit run dashboard/app.py    # abre el dashboard (pendiente)
+streamlit run dashboard/app.py    # abre el dashboard
 ```
+
+Qué muestra el dashboard y cómo usarlo: [Guía del dashboard](dashboard/README.md).
 
 Si todo va bien, verás las filas de cada dataset, `Validation OK: grain and revenue checks passed` y `Done. CSV files saved in output/`.
 
