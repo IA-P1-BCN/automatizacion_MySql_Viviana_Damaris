@@ -362,6 +362,66 @@ def show_revenue_map(orders: pd.DataFrame) -> None:
     st.plotly_chart(fig)
 
 
+def build_state_summary(orders: pd.DataFrame) -> pd.DataFrame:
+    """One row per customer state with the main KPIs (entregas_retrasos)."""
+    # Same rule as the KPIs: canceled and unavailable orders don't count
+    valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
+
+    summary = valid.groupby("customer_state", as_index=False).agg(
+        orders=("order_id", "count"),
+        revenue=("payment_value", "sum"),
+        late_rate=("con_retraso", "mean"),       # <NA> skipped -> over delivered orders only
+        review_score=("review_score", "mean"),
+    )
+    summary["avg_ticket"] = summary["revenue"] / summary["orders"]
+    summary["late_pct"] = summary["late_rate"] * 100        # 0.067 -> 6.7 (easier to read)
+    summary["state_name"] = summary["customer_state"].map(STATE_NAMES)
+
+    # Final columns, in order, biggest revenue first
+    columns = ["customer_state", "state_name", "orders", "revenue",
+               "avg_ticket", "late_pct", "review_score"]
+    return summary[columns].sort_values("revenue", ascending=False)
+
+
+def show_state_summary(orders: pd.DataFrame) -> None:
+    """Sortable table + CSV download of the state summary."""
+    summary = build_state_summary(orders)
+
+        # Top revenue = full bar; the others are proportional to it
+    max_revenue = float(summary["revenue"].max())
+
+    # st.dataframe is sortable out of the box: click a column header
+    st.dataframe(
+        summary,
+        hide_index=True,
+        column_config={
+            "customer_state": st.column_config.TextColumn(
+                "State", width="small", pinned=True, alignment="center"),   # stays visible on scroll
+            "state_name": st.column_config.TextColumn("Name", alignment="center"),
+            "orders": st.column_config.NumberColumn(
+                "Orders", format="localized", alignment="center"),           # 41,000 with separator
+            "revenue": st.column_config.ProgressColumn(
+                "Revenue (R$)", format="localized", min_value=0, max_value=max_revenue,
+                help="Sum of payment_value. The bar compares each state with the top one."),
+            "avg_ticket": st.column_config.NumberColumn(
+                "Average ticket", format="R$ %.2f", alignment="center"),
+            "late_pct": st.column_config.NumberColumn(
+                "Late deliveries", format="%.1f%%", alignment="center",
+                help="Delivered after the estimated date / delivered orders."),
+            "review_score": st.column_config.NumberColumn(
+                "Avg. review", format="%.2f ⭐", alignment="center"),
+        },
+    )
+
+    # The file has the raw numbers (no "R$" or "%"), so it opens cleanly in Excel or pandas
+    st.download_button(
+        "⬇️ Download CSV",
+        data=summary.to_csv(index=False).encode("utf-8"),
+        file_name="olist_summary_by_state.csv",
+        mime="text/csv",
+    )
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -401,3 +461,6 @@ show_revenue_map(data["entregas_retrasos"])
 
 st.subheader("Sellers and categories")
 show_sellers_categories_chart(filtered["vendedores"], filtered["catalogo_productos"])
+
+st.subheader("Summary by state")
+show_state_summary(filtered["entregas_retrasos"])
