@@ -58,6 +58,17 @@ def load_all() -> dict[str, pd.DataFrame]:
 # Orders that do not count in the KPIs (README -> KPIs)
 EXCLUDED_STATUSES = ("canceled", "unavailable")
 
+# Brazilian state codes -> full names, shown when hovering the geography chart
+STATE_NAMES = {
+    "AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas",
+    "BA": "Bahia", "CE": "Ceará", "DF": "Distrito Federal", "ES": "Espírito Santo",
+    "GO": "Goiás", "MA": "Maranhão", "MT": "Mato Grosso", "MS": "Mato Grosso do Sul",
+    "MG": "Minas Gerais", "PA": "Pará", "PB": "Paraíba", "PR": "Paraná",
+    "PE": "Pernambuco", "PI": "Piauí", "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte",
+    "RS": "Rio Grande do Sul", "RO": "Rondônia", "RR": "Roraima", "SC": "Santa Catarina",
+    "SP": "São Paulo", "SE": "Sergipe", "TO": "Tocantins",
+}
+
 
 def format_brl(value: float) -> str:
     """Short currency format so the value fits in a metric: R$ 15.74M, R$ 51.8K, R$ 160.26."""
@@ -149,6 +160,44 @@ def show_customer_chart(customers: pd.DataFrame) -> None:
     st.plotly_chart(fig)
 
 
+def show_geography_chart(orders: pd.DataFrame) -> None:
+    """Horizontal bar chart: top 10 states or cities by revenue (entregas_retrasos)."""
+    # Same rule as the KPIs: canceled and unavailable orders don't count
+    valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
+
+    # Let the user choose the level of detail
+    level = st.radio("Group revenue by", ["States", "Cities"], horizontal=True)
+
+    if level == "States":
+        revenue = valid.groupby("customer_state", as_index=False)["payment_value"].sum()
+        revenue["place"] = revenue["customer_state"]
+    else:
+        # Group by city AND state, some city names exist in more that one state
+        revenue = valid.groupby(["customer_city", "customer_state"], as_index=False)["payment_value"].sum()
+        revenue["place"] = revenue["customer_city"].str.title() + " (" + revenue["customer_state"] + ")"
+
+    # Full state names for the tooltip
+    revenue["state_name"] = revenue["customer_state"].map(STATE_NAMES)
+
+    # Keep only the 10 places with the most revenue
+    top = revenue.nlargest(10, "payment_value")
+
+    fig = px.bar(
+        top,
+        hover_name="place",
+        hover_data={"state_name": True, "payment_value": ":,.2f", "place": False},
+        x="payment_value",
+        y="place",
+        orientation="h",
+        text=top["payment_value"].map(format_brl),
+        labels={"payment_value": "Revenue (R$)", "place": "", "state_name": "State"},
+        title=f"Top 10 {level.lower()} by revenue",
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False)
+    fig.update_yaxes(autorange="reversed")
+    st.plotly_chart(fig)
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -168,3 +217,6 @@ st.caption("KPIs exclude canceled and unavailable orders.")
 
 st.subheader("Customers")
 show_customer_chart(data["clientes_actividad"])
+
+st.subheader("Geography")
+show_geography_chart(data["entregas_retrasos"])
