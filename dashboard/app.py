@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 # Paths relative to this file, not to the folder streamlit is launched from.
@@ -119,6 +120,34 @@ def show_kpis(kpis: dict) -> None:
     )
 
 
+def show_customer_chart(customers: pd.DataFrame) -> None:
+    """Bar chart: how many customers placed 1, 2, 3 or 4+ orders (clientes_actividad)."""
+    # Group 4 or more orders in one bar, so a few heavy buyers don't stretch the chart
+    orders_group = customers["num_pedidos"].clip(upper=4).astype(str).replace("4", "4+")
+
+    # Count customers per group -> table with columns: orders | customers
+    counts = (
+        orders_group.value_counts()
+        .sort_index()
+        .rename_axis("orders")
+        .reset_index(name="customers")
+    )
+
+    # % of costumers in each group, shown on top of the bars
+    counts["share"] = counts["customers"] / counts["customers"].sum()
+
+    fig = px.bar(
+        counts,
+        x="orders",
+        y="customers",
+        text=counts["share"].map("{:.1%}".format),
+        labels={"orders": "Orders per customer", "customers": "Customers"},
+        title="How many times do customers buy?",
+    )
+    fig.update_traces(textposition="outside")
+    st.plotly_chart(fig)
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -134,3 +163,7 @@ st.caption(f"Data from the last ETL run: {last_run:%d/%m/%Y %H:%M}")
 st.subheader("Key metrics")
 show_kpis(compute_kpis(data["entregas_retrasos"]))
 st.caption("KPIs exclude canceled and unavailable orders.")
+
+
+st.subheader("Customers")
+show_customer_chart(data["clientes_actividad"])
