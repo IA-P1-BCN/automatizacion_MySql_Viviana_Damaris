@@ -6,12 +6,14 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+import json
 
 # Paths relative to this file, not to the folder streamlit is launched from.
 # We don't import them from src/: streamlit only adds dashboard/ to sys.path,
 # and the dashboard should not depend on MySQL or the .env file.
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = BASE_DIR / "output"
+GEOJSON_PATH = Path(__file__).resolve().parent / "assets" / "brazil-states.geojson"
 
 # Dataset name -> columns to parse as dates (the other types pandas infers correctly)
 DATASETS = {
@@ -236,6 +238,38 @@ def show_time_chart(orders: pd.DataFrame) -> None:
     st.plotly_chart(fig)
 
 
+@st.cache_data
+def load_geojson() -> dict:
+    """Read the Brazil states GeoJSON once (cached: it's 3MB)."""
+    with open(GEOJSON_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def show_revenue_map(orders: pd.DataFrame) -> None:
+    """Choropleth map of revenue by state (entregas_retrasos)."""
+    # Same rule as the KPIs: canceled and unavailable orders don't count
+    valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)]
+
+    revenue = valid.groupby("customer_state", as_index=False)["payment_value"].sum()
+    revenue["state_name"] = revenue["customer_state"].map(STATE_NAMES)
+
+    fig = px.choropleth(
+        revenue,
+        geojson=load_geojson(),
+        locations="customer_state",
+        featureidkey="properties.sigla",
+        color="payment_value",
+        color_continuous_scale="Greens",
+        hover_name="state_name",
+        hover_data={"customer_state": False, "payment_value": ":,.2f"},
+        labels={"customer_state": "State", "payment_value": "Revenue (R$)"},
+        title="Revenue by state",
+    )
+    fig.update_geos(fitbounds="locations", visible=False)
+    fig.update_layout(height=600, margin={"l": 0, "r": 0, "t": 40, "b": 0})
+    st.plotly_chart(fig)
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -261,3 +295,6 @@ show_geography_chart(data["entregas_retrasos"])
 
 st.subheader("Trends over time")
 show_time_chart(data["entregas_retrasos"])
+
+st.subheader("Revenue map")
+show_revenue_map(data["entregas_retrasos"])
