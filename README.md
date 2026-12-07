@@ -40,8 +40,6 @@ En cada ejecución, el ETL comprueba:
 1. **Que no haya duplicados** en la clave única de cada dataset (también en las claves compuestas).
 2. **Que la facturación cuadre:** la suma de `payment_value` en `entregas_retrasos` es igual a `SUM(payment_value)` de `order_payments`, redondeando ambas a 2 decimales para evitar diferencias de céntimos. Se usa `LEFT JOIN` con `COALESCE(..., 0)` para no perder los pedidos sin pagos registrados.
 
-## ⚙️ Instalación y uso
-
 ## 🔄 Cómo funciona la automatización
 
 ```
@@ -54,7 +52,27 @@ MySQL (base olist) → queries/*.sql → src/olist_ETL.py → output/*.csv → d
 4. Valida el grano y la facturación (`src/validations.py`). Si algo no cuadra, se para con un error.
 5. El dashboard lee los CSV de `output/`.
 
-Cuando cambian los datos en MySQL, basta con volver a ejecutar `python main.py`: los CSV se sobrescriben y el dashboard muestra los datos nuevos.
+Cuando cambian los datos en MySQL, basta con volver a ejecutar el ETL, con `python main.py` o con el botón **🔄 Re-run ETL** del dashboard: los CSV se sobrescriben y el dashboard muestra los datos nuevos sin reiniciarlo.
+
+## 🗂️ Estructura del proyecto
+
+```
+├── main.py                 # ejecuta el ETL (genera los CSV)
+├── src/
+│   ├── config.py           # conexión a MySQL desde .env
+│   ├── olist_ETL.py        # ejecuta las consultas y guarda los CSV
+│   └── validations.py      # valida el grano y la facturación
+├── queries/                # una consulta SQL por dataset
+├── scripts/load_olist.py   # carga los CSV de Kaggle en MySQL (una vez)
+├── output/                 # CSV generados (no se suben a Git)
+├── dashboard/
+│   ├── app.py              # dashboard Streamlit
+│   ├── assets/             # GeoJSON de Brasil para el mapa
+│   └── README.md           # guía del dashboard
+├── docs/ENUNCIADO.md       # enunciado original
+├── requirements.txt
+└── .env.example            # plantilla de credenciales
+```
 
 ## ⚙️ Instalación
 
@@ -65,7 +83,7 @@ Cuando cambian los datos en MySQL, basta con volver a ejecutar `python main.py`:
    ```bash
    git clone https://github.com/IA-P1-BCN/automatizacion_MySql_Viviana_Damaris.git
    cd automatizacion_MySql_Viviana_Damaris
-   python -m venv .venv
+   python3 -m venv .venv
    source .venv/bin/activate        # en fish: source .venv/bin/activate.fish
    pip install -r requirements.txt
    ```
