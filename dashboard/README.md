@@ -38,15 +38,20 @@ Cuatro métricas arriba del todo. Excluyen los pedidos `canceled` y `unavailable
 
 ## 📈 Gráficos
 
-| Gráfico | Qué muestra | Dataset | Opciones |
-| :--- | :--- | :--- | :--- |
-| **Customers** | Cuántos clientes compran 1, 2, 3 o 4+ veces | `clientes_actividad` | |
-| **Geography** | Top 10 por facturación | `entregas_retrasos` | Estados o ciudades |
-| **Trends over time** | Evolución mensual | `entregas_retrasos` | Pedidos, facturación o días de entrega |
-| **Revenue map** | Mapa de Brasil con la facturación de cada estado | `entregas_retrasos` | |
-| **Sellers and categories** | Top 10 por ventas | `vendedores`, `catalogo_productos` | Vendedores o categorías |
+Debajo de los KPIs, los gráficos están organizados en pestañas:
 
-Al pasar el ratón por un gráfico se ven los valores exactos.
+| Pestaña | Gráfico | Qué muestra | Dataset | Opciones |
+| :--- | :--- | :--- | :--- | :--- |
+| **📈 Overview** | Customers | Cuántos clientes compran 1, 2, 3 o 4+ veces | `clientes_actividad` | |
+| | Trends over time | Evolución mensual | `entregas_retrasos` | Pedidos, facturación o días de entrega |
+| **🗺️ Geography** | Top 10 | Top 10 por facturación | `entregas_retrasos` | Estados o ciudades |
+| | Revenue map | Mapa de Brasil con la facturación de cada estado | `entregas_retrasos` | |
+| **🏪 Sellers & categories** | Top 10 | Top 10 por ventas | `vendedores`, `catalogo_productos` | Vendedores o categorías |
+| **📋 Summary by state** | Tabla | Ver [Tabla resumen por estado](#-tabla-resumen-por-estado) | `entregas_retrasos` | |
+
+Las opciones de cada gráfico están justo debajo de él. Al pasar el ratón por un gráfico se ven los valores exactos.
+
+En el **mapa**, los estados sin pedidos con los filtros aplicados se ven en gris en vez de desaparecer.
 
 > [!NOTE]
 > **Revenue y Sales no coinciden, y es lo esperado.** *Revenue* es lo que paga el cliente (`payment_value`, envío incluido). *Sales* (vendedores y categorías) es solo el precio de los productos (`price`).
