@@ -145,6 +145,7 @@ def show_customer_chart(customers: pd.DataFrame) -> None:
         title="How many times do customers buy?",
     )
     fig.update_traces(textposition="outside")
+    fig.update_xaxes(type="category")
     st.plotly_chart(fig)
 
 
