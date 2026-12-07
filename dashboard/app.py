@@ -235,6 +235,47 @@ def show_time_chart(orders: pd.DataFrame) -> None:
     )
     st.plotly_chart(fig)
 
+def show_sellers_categories_chart(sellers: pd.DataFrame, categories: pd.DataFrame) -> None:
+    """Horizontal bar chart: top 10 sellers or product categories by sales
+    (vendedores / catalogo_productos)."""
+    # Both CSVs already exclude canceled and unavailable orders (see the SQL queries)
+    view = st.radio("Show", ["Sellers", "Categories"], horizontal=True)
+
+    if view == "Sellers":
+        # The CSV has one row per seller per year -> add up the years
+        totals = sellers.groupby(
+            ["seller_id", "seller_city", "seller_state"], as_index=False
+        )[["ventas", "num_pedidos"]].sum()
+        # seller_id is a 32-char hash: first 8 chars + where the seller is
+        totals["name"] = (
+                totals["seller_id"].str[:8] + " · "
+                + totals["seller_city"].str.title() + " (" + totals["seller_state"] + ")"
+        )
+    else:
+        # One row per category per year -> add up the years
+        totals = categories.groupby("categoria_en", as_index=False)[["ventas", "num_pedidos"]].sum()
+        # health_beauty -> Health beauty
+        totals["name"] = totals["categoria_en"].str.replace("_", " ").str.capitalize()
+
+    top = totals.nlargest(10, "ventas")
+
+    fig = px.bar(
+        top,
+        x="ventas",
+        y="name",
+        orientation="h",
+        text=top["ventas"].map(format_brl),
+        hover_name="name",
+        hover_data={"ventas": ":,.2f", "num_pedidos": ":,", "name": False},
+        labels={"ventas": "Sales (R$)", "name": "", "num_pedidos": "Orders"},
+        title=f"Top 10 {view.lower()} by sales",
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False)
+    fig.update_yaxes(autorange="reversed")
+    st.plotly_chart(fig)
+    st.caption("Sales = product prices only, without shipping, "
+               "so they are lower than the Revenue KPI.")
+
 
 # --- Page ---
 
@@ -261,3 +302,6 @@ show_geography_chart(data["entregas_retrasos"])
 
 st.subheader("Trends over time")
 show_time_chart(data["entregas_retrasos"])
+
+st.subheader("Sellers and categories")
+show_sellers_categories_chart(data["vendedores"], data["catalogo_productos"])
