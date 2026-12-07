@@ -56,9 +56,60 @@ def load_all() -> dict[str, pd.DataFrame]:
         for name in DATASETS
     }
 
+def show_sidebar(orders: pd.DataFrame) -> tuple[list, list]:
+    """Show the year and state filters in the sidebar. Return what the user selected."""
+    st.sidebar.header("Filters")
+
+    # Options come from entregas_retrasos: it has every year and every customer state
+    years = st.sidebar.multiselect(
+        "Year",
+        sorted(orders["anio"].unique().tolist()),
+        placeholder="All years",
+    )
+    states = st.sidebar.multiselect(
+        "State",
+        sorted(orders["customer_state"].unique().tolist()),
+        format_func=lambda code: f"{code} · {STATE_NAMES.get(code, code)}",
+        placeholder="All states",
+    )
+
+    st.sidebar.caption(
+        "Leave a filter empty to see everything. "
+        "State is the customer's state, except in the sellers chart "
+        "(seller's state). Categories are filtered by year only. "
+        "Customers are filtered by the year of their first order."
+    )
+    return years, states
+
+
+def filter_data(data: dict[str, pd.DataFrame], years: list, states: list) -> dict[str, pd.DataFrame]:
+    """Apply the sidebar filters to every dataset. An empty selection means 'all'."""
+    filtered = {}
+    for name, df in data.items():
+        year_col, state_col = FILTER_COLUMNS[name]
+
+        # Start with every row selected and remove the ones that don't match
+        mask = pd.Series(True, index=df.index)
+        if years:
+            mask &= df[year_col].isin(years)
+        if states and state_col:  # catalogo_productos has no state column
+            mask &= df[state_col].isin(states)
+
+        filtered[name] = df[mask]
+    return filtered
+
 
 # Orders that do not count in the KPIs (README -> KPIs)
 EXCLUDED_STATUSES = ("canceled", "unavailable")
+
+# Dataset -> (year column, state column). None = the dataset can't be filtered by state.
+# README -> Grain -> Filters
+FILTER_COLUMNS = {
+    "entregas_retrasos": ("anio", "customer_state"),
+    "clientes_actividad": ("anio_primer_pedido", "customer_state"),
+    "vendedores": ("anio", "seller_state"),
+    "catalogo_productos": ("anio", None),
+}
 
 # Brazilian state codes -> full names, shown when hovering the geography chart
 STATE_NAMES = {
@@ -237,6 +288,47 @@ def show_time_chart(orders: pd.DataFrame) -> None:
     )
     st.plotly_chart(fig)
 
+def show_sellers_categories_chart(sellers: pd.DataFrame, categories: pd.DataFrame) -> None:
+    """Horizontal bar chart: top 10 sellers or product categories by sales
+    (vendedores / catalogo_productos)."""
+    # Both CSVs already exclude canceled and unavailable orders (see the SQL queries)
+    view = st.radio("Show", ["Sellers", "Categories"], horizontal=True)
+
+    if view == "Sellers":
+        # The CSV has one row per seller per year -> add up the years
+        totals = sellers.groupby(
+            ["seller_id", "seller_city", "seller_state"], as_index=False
+        )[["ventas", "num_pedidos"]].sum()
+        # seller_id is a 32-char hash: first 8 chars + where the seller is
+        totals["name"] = (
+                totals["seller_id"].str[:8] + " · "
+                + totals["seller_city"].str.title() + " (" + totals["seller_state"] + ")"
+        )
+    else:
+        # One row per category per year -> add up the years
+        totals = categories.groupby("categoria_en", as_index=False)[["ventas", "num_pedidos"]].sum()
+        # health_beauty -> Health beauty
+        totals["name"] = totals["categoria_en"].str.replace("_", " ").str.capitalize()
+
+    top = totals.nlargest(10, "ventas")
+
+    fig = px.bar(
+        top,
+        x="ventas",
+        y="name",
+        orientation="h",
+        text=top["ventas"].map(format_brl),
+        hover_name="name",
+        hover_data={"ventas": ":,.2f", "num_pedidos": ":,", "name": False},
+        labels={"ventas": "Sales (R$)", "name": "", "num_pedidos": "Orders"},
+        title=f"Top 10 {view.lower()} by sales",
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False)
+    fig.update_yaxes(autorange="reversed")
+    st.plotly_chart(fig)
+    st.caption("Sales = product prices only, without shipping, "
+               "so they are lower than the Revenue KPI.")
+
 
 @st.cache_data
 def load_geojson() -> dict:
@@ -278,23 +370,34 @@ st.title("📦 Olist dashboard")
 
 data = load_all()
 
+years, states = show_sidebar(data["entregas_retrasos"])
+filtered = filter_data(data, years, states)
+
+# Some combinations have no orders (e.g. 2016 + AC): stop with a message instead of empty charts
+if filtered["entregas_retrasos"].empty:
+    st.warning("No orders match these filters. Try another year or state.")
+    st.stop()
+
 # Shows when the ETL last ran: proves the dashboard picks up new data
 last_run = datetime.fromtimestamp((OUTPUT_DIR / "entregas_retrasos.csv").stat().st_mtime)
 st.caption(f"Data from the last ETL run: {last_run:%d/%m/%Y %H:%M}")
 
 st.subheader("Key metrics")
-show_kpis(compute_kpis(data["entregas_retrasos"]))
+show_kpis(compute_kpis(filtered["entregas_retrasos"]))
 st.caption("KPIs exclude canceled and unavailable orders.")
 
 
 st.subheader("Customers")
-show_customer_chart(data["clientes_actividad"])
+show_customer_chart(filtered["clientes_actividad"])
 
 st.subheader("Geography")
-show_geography_chart(data["entregas_retrasos"])
+show_geography_chart(filtered["entregas_retrasos"])
 
 st.subheader("Trends over time")
-show_time_chart(data["entregas_retrasos"])
+show_time_chart(filtered["entregas_retrasos"])
 
 st.subheader("Revenue map")
 show_revenue_map(data["entregas_retrasos"])
+
+st.subheader("Sellers and categories")
+show_sellers_categories_chart(filtered["vendedores"], filtered["catalogo_productos"])
