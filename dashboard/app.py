@@ -198,6 +198,44 @@ def show_geography_chart(orders: pd.DataFrame) -> None:
     st.plotly_chart(fig)
 
 
+def show_time_chart(orders: pd.DataFrame) -> None:
+    """Line chart: monthly orders, revenue or delivery time (entregas_retrasos)."""
+    # Same rule as the KPIs: canceled and unavailable orders don't count
+    valid = orders[~orders["order_status"].isin(EXCLUDED_STATUSES)].copy()
+
+    # Purchase month: 2017-03-14 -> 2017-03-01 (x- axis)
+    valid["month"] = valid["order_purchase_timestamp"].dt.to_period("M").dt.to_timestamp()
+
+    #Days from purchase to delivery (NaN if the order was not delivered)
+    valid["delivery_days"] = (valid["order_delivered_customer_date"] - valid["order_purchase_timestamp"]).dt.days
+
+    # One row per month with the 3 metrics
+    monthly = valid.groupby("month", as_index=False).agg(
+        orders=("order_id", "count"),
+        revenue=("payment_value", "sum"),
+        delivery_days=("delivery_days", "mean"),
+    )
+
+    # Option shown to the user -> column in `monthly`
+    metrics = {
+        "Orders": "orders",
+        "Revenue (R$)": "revenue",
+        "Average delivery time (days)": "delivery_days",
+    }
+    choice = st.radio("Metric", list(metrics), horizontal=True)
+    column = metrics[choice]
+
+    fig = px.line(
+        monthly,
+        x="month",
+        y=column,
+        markers=True,
+        labels={"month": "", column: choice},
+        title=f"{choice} per month",
+    )
+    st.plotly_chart(fig)
+
+
 # --- Page ---
 
 # Must be the first st. call in the script
@@ -220,3 +258,6 @@ show_customer_chart(data["clientes_actividad"])
 
 st.subheader("Geography")
 show_geography_chart(data["entregas_retrasos"])
+
+st.subheader("Trends over time")
+show_time_chart(data["entregas_retrasos"])
